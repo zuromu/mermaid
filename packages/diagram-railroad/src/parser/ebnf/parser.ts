@@ -14,6 +14,7 @@
  * (trimmed). The exception `A - B` is v12's `sequence[A, terminal('-'), B]`.
  */
 import { ExpectedTable, Kind } from '@mermaid-js/core/parser-kit';
+import type { Range } from '@mermaid-js/core/parser-kit';
 import { NotationParser } from '../notation.ts';
 import { RULE_START } from '../parser.ts';
 import type { PreprocessResult } from '@mermaid-js/core/preprocess';
@@ -24,7 +25,7 @@ import { choice, leaf, sequence } from '../tree.ts';
 import type { Draft } from '../tree.ts';
 
 const OPENERS = [T.LParen, T.LBracket, T.LBrace];
-const PRIMARY = [T.String, T.Id, T.Special, ...OPENERS];
+const PRIMARY = [T.String, T.Id, T.Title, T.Special, ...OPENERS];
 const POSTFIX = [T.Question, T.Star, T.Plus, T.Minus];
 const AFTER_TERM = [...POSTFIX, T.Comma, ...PRIMARY, T.Pipe];
 
@@ -32,7 +33,7 @@ const EXPECTED = new ExpectedTable([
   ['`railroad-ebnf-beta`', [T.Header]],
   ['a rule such as `name = "a" ;`', [RULE_START]],
   ['`=` or `::=`', [T.Equals, T.Define]],
-  ['a string in quotes, such as `"a"`, or a rule name', [T.String, T.Id]],
+  ['a string in quotes, such as `"a"`, or a rule name', [T.String, T.Id, T.Title]],
   ['a special sequence such as `? any character ?`', [T.Special]],
   ['a group in `( )`, `[ ]` or `{ }`', OPENERS],
   ['`?`, `*`, `+` or `-` after an element', POSTFIX],
@@ -109,11 +110,34 @@ export class EbnfParser extends NotationParser {
       PRIMARY,
       () => this.choice(),
       (k, j, range) => {
-        if (k !== T.Special) return undefined;
-        this.i++;
-        return leaf('special', specialValue(this.raw(j)), range);
+        if (k === T.Special) {
+          this.i++;
+          return leaf('special', specialValue(this.raw(j)), range);
+        }
+        if (k === T.Title) return this.titleName(j, range);
+        return undefined;
       }
     );
+  }
+
+  /**
+   * A name the lexer read as a `title` line, which `title` and every name starting with it
+   * do (D513). Inside a rule a title line cannot go, so it is a nonterminal: the keyword and
+   * the name tokens written right after it, with no space between, read as one name.
+   */
+  private titleName(j: number, range: Range): Draft {
+    let end = range.end;
+    this.i++;
+    for (;;) {
+      const k = this.kind();
+      if ((k !== T.Id && k !== T.Minus) || this.range().start !== end) break;
+      end = this.range().end;
+      this.i++;
+    }
+    const whole = { start: range.start, end };
+    const name = this.writtenSpan(j, this.i - 1);
+    this.reference(name, whole);
+    return leaf('nonterminal', name, whole);
   }
 
   protected override characterHint(text: string): string {

@@ -152,6 +152,25 @@ describe('railroad title and accessibility (D218)', () => {
     expect(model.rules.map((r) => r.name)).toEqual(['Case']);
     expect(model).not.toHaveProperty('title');
   });
+
+  it('reads a name that starts with `title` as a name inside an EBNF rule (#9324)', () => {
+    const r = parseRailroad('railroad-ebnf-beta\nstatement = "TITLE" title, titleCase, title-x? ;');
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(r.symbols.filter((s) => s.role === 'ref').map((s) => s.name)).toEqual([
+      'title',
+      'titleCase',
+      'title-x',
+    ]);
+    expect(r.model.rules[0]?.definition).toMatchObject({
+      type: 'sequence',
+      elements: [
+        { type: 'terminal', value: 'TITLE' },
+        { type: 'nonterminal', name: 'title' },
+        { type: 'nonterminal', name: 'titleCase' },
+        { type: 'optional', element: { type: 'nonterminal', name: 'title-x' } },
+      ],
+    });
+  });
 });
 
 describe('railroad depth limit (R-SEC-5)', () => {

@@ -222,6 +222,11 @@ export abstract class RailroadParser extends RuleParser<PreprocessResult> {
     return displayText(this.src, start, end, this.view, convert);
   }
 
+  /** Tokens `from`…`to` as one span of text, as {@link written} reads one token. */
+  protected writtenSpan(from: number, to: number): string {
+    return displayText(this.src, this.range(from).start, this.range(to).end, this.view);
+  }
+
   /** Whether token `j` is a name followed by the notation's `=`: the start of a rule. */
   protected startsRule(j = this.i): boolean {
     return this.kind(j) === T.Id && this.defines.includes(this.kind(j + 1));
