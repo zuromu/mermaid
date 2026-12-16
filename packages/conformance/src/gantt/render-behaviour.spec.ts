@@ -110,6 +110,22 @@ describe('gantt bars and labels keep v12 classes', () => {
     expect(attr(tree, byClass(tree, 'text', 'milestoneText')[0], 'font-style')).toBe('italic');
   });
 
+  it('draws a task too short to span a pixel at the smallest width SVG writes, not width 0 (#9337)', async () => {
+    const { tree } = await render(
+      [
+        'section bla',
+        'startmarker :vert, 2026-01-01, 1m',
+        'short :active, s, 2026-05-10, 1m',
+        'long :active, l, 2026-07-10, 1w',
+        'endmarker :vert, 2027-01-01, 1m',
+      ].join('\n')
+    );
+    const rect = (id: string) =>
+      tree.find((n, t) => t.tag(n) === 'rect' && t.getAttr(n, 'data-id') === id)[0];
+    expect(attr(tree, rect('s'), 'width')).toBe('0.01');
+    expect(Number(attr(tree, rect('l'), 'width'))).toBeGreaterThan(1);
+  });
+
   it('draws a vert marker with the vert classes and its label at 15px', async () => {
     const { tree } = await render('T :t, 2014-01-01, 4d\nDeadline :vert, v, 2014-01-03, 0d');
     expect(attr(tree, byClass(tree, 'rect', 'vert')[0], 'class')).toBe('task vert task0');

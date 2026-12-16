@@ -14,6 +14,9 @@ const ANCHORS: Readonly<Record<LabelSide, 'start' | 'middle' | 'end'>> = {
   left: 'end',
 };
 
+/** The smallest bar width the SVG writer draws: it rounds coordinates to two decimals (#9337). */
+const MIN_BAR_WIDTH = 0.01;
+
 /**
  * The tasks a `click` marks `clickable`, by v12's parse-time rule (`ids.ts` `clickTargets`):
  * the latest task with each id written before the click. Its `setLink` likewise kept a URL only
@@ -70,8 +73,16 @@ function rectOf(c: Chart, s: Span): Rect {
   }
   const y = s.row * c.gap + env.topPadding;
   if (s.milestone) return { x, y, width: env.barHeight, height: env.barHeight };
-  // v12 drew a negative width (an `until` before the start) as nothing: 0 here.
-  return { x: s.start + lp, y, width: Math.max(0, s.renderEnd - s.start), height: env.barHeight };
+  // v12 drew a negative width (an `until` before the start) as nothing: 0 here. A positive
+  // span whose ends round to one pixel keeps the smallest width SVG draws instead of a 0
+  // width that draws nothing (#9337); at the plot's right edge it extends left to stay inside.
+  const width = Math.max(0, s.renderEnd - s.start);
+  const endTime = s.t.renderEnd ?? s.t.end!;
+  if (endTime > s.t.start! && width < MIN_BAR_WIDTH) {
+    const left = Math.min(s.start + lp, lp + c.plotWidth - MIN_BAR_WIDTH);
+    return { x: left, y, width: MIN_BAR_WIDTH, height: env.barHeight };
+  }
+  return { x: s.start + lp, y, width, height: env.barHeight };
 }
 
 /**
